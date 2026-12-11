@@ -13,6 +13,9 @@ Every chart is followed by:
 Run with:  streamlit run app.py
 Requires:  hypertension_clean.csv (created by the preprocessing pipeline in the notebook)
 """
+import re
+from datetime import date
+
 import numpy as np
 import pandas as pd
 import plotly.express as px
@@ -104,7 +107,7 @@ def pts(x: float) -> str:
     return f"{r:+d}" if r != 0 else "0"
 
 
-def explain(how_to_read: str, points: list, caution: str | None = None, kind: str = "chart"):
+def explain_text(how_to_read: str, points: list, caution: str | None = None, kind: str = "chart"):
     """Standard explanation box shown under every chart or table."""
     with st.container(border=True):
         st.markdown(f"**📖 How to read this {kind}**")
@@ -151,6 +154,21 @@ def adjusted_odds_ratios(df: pd.DataFrame, outcome: str) -> pd.DataFrame:
     return out.sort_values("OR")
 
 
+def plain_text(text: str) -> str:
+    return text.replace("**", "")
+
+
+def slug() -> str:
+    """Short text describing the selection, used in download file names."""
+    return re.sub(r"[^A-Za-z0-9]+", "_", f"{OUTCOME_NAME}_{SELECTION}").strip("_").lower()
+
+
+def download_csv(table: pd.DataFrame, name: str, label: str = "Download the data behind this chart (CSV)"):
+    """Download button for a chart's or table's underlying data, tagged with the current definition and filters."""
+    st.download_button(f"⬇️ {label}", table.to_csv(index=False).encode("utf-8-sig"),
+                       file_name=f"{name}_{slug()}.csv", mime="text/csv", key=f"dl_{name}")
+
+
 def page_intro(who: str, text: str):
     """Short description under each page title: who uses the page and for what decision."""
     with st.container(border=True):
@@ -169,6 +187,14 @@ def kpi_row():
     c3.metric("Age range", f"{df['Age'].min():.0f}–{df['Age'].max():.0f}", help=f"Median {df['Age'].median():.0f} years")
     c4.metric("Female / Male", f"{(df['Gender'] == 'Female').mean():.0%} / {(df['Gender'] == 'Male').mean():.0%}")
     selection_line()
+
+
+@st.cache_data
+def age_sex_interaction(df: pd.DataFrame, outcome: str) -> tuple[float, float]:
+    """RQ1 test from the notebook: does the male excess change with age? Returns (OR per decade, p)."""
+    m = smf.logit(f"{outcome} ~ I(Age/10) * Male", data=df).fit(disp=False)
+    term = "I(Age / 10):Male"
+    return float(np.exp(m.params[term])), float(m.pvalues[term])
 
 
 # ------------------------------------------------------------------ data + sidebar
@@ -214,6 +240,16 @@ st.sidebar.markdown("---")
 st.sidebar.markdown(f"**Current selection:** {SELECTION}  \n**{len(df):,}** of {len(data):,} patients")
 st.sidebar.caption("⚠️ Educational and population-level only. This tool does not diagnose, "
                    "predict or replace clinical judgement for any individual patient.")
+
+if not df.empty:
+    st.sidebar.markdown("---")
+    st.sidebar.subheader("Download data")
+    export_cols = [c for c in data.columns if not c.endswith("_code") and not c.startswith("Smoke_")]
+    st.sidebar.download_button(f"⬇️ Selected patients ({len(df):,} rows, CSV)",
+                               df[export_cols].to_csv(index=False).encode("utf-8-sig"),
+                               file_name=f"selected_patients_{re.sub(r'[^A-Za-z0-9]+', '_', SELECTION).strip('_').lower()}.csv",
+                               mime="text/csv", key="dl_patients",
+                               help="Anonymised records for the current filters, including the cleaned and engineered columns.")
 
 if df.empty:
     st.warning("No patients match these filters. Widen the age range or select at least one sex and family-history option.")
@@ -262,7 +298,8 @@ if page.startswith("0"):
     s1, s2, s3 = st.columns(3)
     s1.info("**1. Choose the definition** in the sidebar: the dataset's US label (≥130/80) or the UK NICE threshold (≥140/90).")
     s2.info("**2. Filter the population** by age, sex and family history to focus on the patients you care about.")
-    s3.info("**3. Explore the pages.** Under every chart, a box explains how to read it and what it shows for your selection.")
+    s3.info("**3. Explore and download.** Under every chart, a box explains how to read it and what it shows for your "
+            "selection. Use the ⬇️ buttons to download the data, tables and a key findings report.")
 
     st.markdown("### 📊 Your current selection at a glance")
     m1, m2, m3, m4 = st.columns(4)
@@ -307,6 +344,8 @@ elif page.startswith("1"):
     fig.update_layout(yaxis_range=[0, 105], height=420, legend_title_text="Sex",
                       xaxis_title="Age group (years)", yaxis_title="Patients with hypertension (%)")
     st.plotly_chart(fig, width="stretch")
+    download_csv(t[["Age_Band", "Gender", "Patients", "Hypertensive", "Prevalence (%)", "ci_low", "ci_high"]].round(1),
+                 "prevalence_by_age_and_sex")
 
     by_age = in_order(prevalence(df, "Age_Band", OUTCOME), "Age_Band")
     points = []
@@ -345,7 +384,7 @@ elif page.startswith("1"):
         points.append(f"Only **{sexes[0].lower()}s** are selected, so men and women cannot be compared. "
                       "Select both sexes in the sidebar to see the gap.")
     small = t[t["Patients"] < MIN_RELIABLE_N]
-    explain("Each **pair of bars** is one age group: **purple = women, blue = men**. The **height and the label** "
+    explain_text("Each **pair of bars** is one age group: **purple = women, blue = men**. The **height and the label** "
             "show the percentage of patients in that group who have hypertension (prevalence). Hover over a bar to see "
             "how many patients it is based on.",
             points,
@@ -380,6 +419,7 @@ elif page.startswith("1"):
     fig.update_layout(height=380, xaxis_range=[0, 105], xaxis_title="Selected patients with this risk factor (%)",
                       yaxis_title="Risk factor")
     st.plotly_chart(fig, width="stretch")
+    download_csv(profile.sort_values("% of patients", ascending=False).round(1), "risk_factor_frequency")
 
     top = profile.sort_values("% of patients", ascending=False).head(3)
     hot = profile.dropna().sort_values("Prevalence among them (%)", ascending=False).iloc[0]
@@ -389,7 +429,7 @@ elif page.startswith("1"):
               f"have hypertension, compared with {pct(rate)} on average in this selection."]
     if len(fam) == 1:
         points.append("Family history is hidden here because the selection is filtered on it (it would show 0% or 100%).")
-    explain("Each bar shows **how common a risk factor is** – the percentage of selected patients who have it. "
+    explain_text("Each bar shows **how common a risk factor is** – the percentage of selected patients who have it. "
             "This is **not** the hypertension rate. Hover over a bar to see the hypertension prevalence among patients "
             "with that factor.", points)
 
@@ -409,6 +449,7 @@ elif page.startswith("1"):
                       xaxis_title="Blood-pressure stage" + (" (US ACC/AHA)" if OUTCOME == "HTN" else " (UK NICE NG136)"),
                       yaxis_title="Number of patients")
     st.plotly_chart(fig, width="stretch")
+    download_csv(stages.round(1), "bp_stages")
 
     if OUTCOME == "HTN":
         s1 = int((df["BP_Category"] == "Stage 1 Hypertension").sum())
@@ -425,7 +466,7 @@ elif page.startswith("1"):
                   f"Stage 2 and **{int(stages.iloc[3]['Patients']):,}** severe (≥180/120)."]
         how = ("Each bar is a **UK NICE NG136 stage** based on clinic readings; the height and label show the "
                "**number of patients** and their share of the selection.")
-    explain(how, points, "Stages here come from a single clinic reading; NICE requires confirmation by home or ambulatory monitoring.")
+    explain_text(how, points, "Stages here come from a single clinic reading; NICE requires confirmation by home or ambulatory monitoring.")
 
     with st.expander("📋 Data quality and preprocessing decisions – what clinicians should know"):
         st.markdown("""
@@ -491,7 +532,7 @@ elif page.startswith("2"):
             if above:
                 points.append("Groups above the selection average: " + ", ".join(f"**{a}**" for a in above) + ".")
         small = t[t["Patients"] < MIN_RELIABLE_N]
-        explain("Each bar is one group of the chosen factor, ordered from lower to higher risk. The **bar height and label** "
+        explain_text("Each bar is one group of the chosen factor, ordered from lower to higher risk. The **bar height and label** "
                 "show the % of patients in that group with hypertension. The **thin black lines** are 95% confidence "
                 "intervals: short lines mean a reliable estimate, long lines mean an uncertain one. The **dashed line** "
                 "is the average for the whole selection.",
@@ -499,6 +540,8 @@ elif page.startswith("2"):
                 ("Small groups: " + ", ".join(f"{r[factor]} (n={int(r['Patients'])})" for _, r in small.iterrows())
                  + " – treat these percentages with caution.") if not small.empty else None)
         st.dataframe(t[[factor, "Patients", "Hypertensive", "Prevalence (%)"]].round(1), hide_index=True, width="stretch")
+        download_csv(t[[factor, "Patients", "Hypertensive", "Prevalence (%)", "ci_low", "ci_high"]].round(1),
+                     f"prevalence_by_{factor.lower()}", "Download this table (CSV)")
 
     # ---------- Tab 2
     with tab2:
@@ -521,6 +564,7 @@ elif page.startswith("2"):
                                                  "<br>Prevalence: %{z:.1f}%<extra></extra>"))
         fig.update_layout(xaxis_title=FACTOR_LABELS[f2], yaxis_title=FACTOR_LABELS[f1], height=450)
         st.plotly_chart(fig, width="stretch")
+        download_csv(t[[f1, f2, "Patients", "Hypertensive", "Prevalence (%)"]].round(1), "two_factor_heatmap")
 
         reliable = t[t["Patients"] >= MIN_RELIABLE_N]
         if len(reliable) >= 2:
@@ -537,7 +581,7 @@ elif page.startswith("2"):
             points = [f"Too few cells have at least {MIN_RELIABLE_N} patients in this selection to compare reliably. "
                       "Widen the filters or choose factors with fewer groups."]
         n_small = int((t["Patients"] < MIN_RELIABLE_N).sum())
-        explain("Rows are one factor and columns another. Each square shows the **% with hypertension** and the "
+        explain_text("Rows are one factor and columns another. Each square shows the **% with hypertension** and the "
                 "**number of patients (n)** who have that combination. **Darker red = higher prevalence.** "
                 "Reading down a column shows the effect of the row factor; reading across a row shows the column factor.",
                 points,
@@ -557,6 +601,8 @@ elif page.startswith("2"):
         fig.update_layout(yaxis_range=[0, 105], height=430, xaxis_title="Number of modifiable risk factors (0 to 3+)",
                           yaxis_title="Patients with hypertension (%)")
         st.plotly_chart(fig, width="stretch")
+        download_csv(t[["Risk_Factors", "Family_History_HTN", "Patients", "Hypertensive", "Prevalence (%)"]].round(1),
+                     "risk_factor_count")
 
         points = []
         for fh in [v for v in ["No", "Yes"] if v in set(t["Family_History_HTN"])]:
@@ -580,7 +626,7 @@ elif page.startswith("2"):
             points.append("Only one family-history group is selected, so the two groups cannot be compared.")
         points.append("**Action:** a simple count of these five yes/no questions can help staff decide whom to invite for a BP check first.")
         small = t[t["Patients"] < MIN_RELIABLE_N]
-        explain("The x-axis is **how many of the five modifiable risk factors** a patient has. **Blue bars = no family "
+        explain_text("The x-axis is **how many of the five modifiable risk factors** a patient has. **Blue bars = no family "
                 "history, red bars = family history.** The height and label show the % with hypertension.",
                 points,
                 f"{len(small)} bar(s) are based on fewer than {MIN_RELIABLE_N} patients." if not small.empty else None)
@@ -605,6 +651,8 @@ elif page.startswith("2"):
                       labels={"Age_Band": "Age group", "Smoking_Status": "Smoking status"})
         fig.update_layout(yaxis_range=[0, 100], height=380, xaxis_title="Age group (years)", yaxis_title="Patients with hypertension (%)")
         c2.plotly_chart(fig, width="stretch")
+        download_csv(t2[["Age_Band", "Smoking_Status", "Patients", "Hypertensive", "Prevalence (%)"]].round(1),
+                     "smoking_by_age", "Download the data behind charts A and B (CSV)")
 
         # Age-standardised rates: weight each band's rate by the selection's age distribution
         weights = df["Age_Band"].value_counts(normalize=True)
@@ -632,7 +680,7 @@ elif page.startswith("2"):
         if "Current" in std and "Never" in std:
             points.append(f"Current smokers vs never-smokers of the same age: **{pts(std['Current'] - std['Never'])} points**.")
         small = t2[t2["Patients"] < MIN_RELIABLE_N]
-        explain("**Chart A** compares smoking groups directly, with all ages mixed together. **Chart B** compares the same "
+        explain_text("**Chart A** compares smoking groups directly, with all ages mixed together. **Chart B** compares the same "
                 "groups **within each age group**, so like is compared with like. If the gap in A shrinks in B, "
                 "age – not smoking history – was driving it.",
                 points,
@@ -683,6 +731,16 @@ else:
         st.info(f"The current selection has only {len(df):,} patients – too few to summarise reliably. "
                 "Widen the filters in the sidebar.")
 
+    int_or, int_p = age_sex_interaction(data, OUTCOME)
+    gap_txt = ("**narrows significantly with age**" if int_p < 0.05 and int_or < 1 else
+               "**widens significantly with age**" if int_p < 0.05 else "does **not** change significantly with age")
+    st.info(f"**Across all 5,000 patients ({OUTCOME_NAME}):** the male–female gap {gap_txt} "
+            f"(age × sex interaction OR {int_or:.2f} per decade, p = {int_p:.3f})"
+            + (", so young men are the group most easily missed." if int_p < 0.05 and int_or < 1 else ".")
+            + " For the dataset label, the notebook's sensitivity checks (complete cases, imputation flags, alternative "
+            "alcohol coding) leave the main findings unchanged.")
+    cards_overall = f"Male–female gap {plain_text(gap_txt)} (age × sex interaction OR {int_or:.2f} per decade, p = {int_p:.3f})."
+
     # ---------- Priority groups for decision makers
     st.subheader("Which groups should the practice prioritise?")
     rows = []
@@ -692,11 +750,11 @@ else:
             if r["Patients"] >= 50 and r["Prevalence (%)"] > rate:
                 rows.append({"Patient group": f"{FACTOR_LABELS[f]}: {r[f]}", "Patients": int(r["Patients"]),
                              "Hypertension prevalence (%)": round(r["Prevalence (%)"], 1),
-                             "Compared with average": f"{r['Prevalence (%)'] / rate:.1f}× ({rate:.0f}%)"})
+                             "Compared with average": f"{r['Prevalence (%)'] / rate:.1f}× the {rate:.0f}% average"})
     pri = pd.DataFrame(rows).sort_values("Hypertension prevalence (%)", ascending=False).head(8) if rows else pd.DataFrame()
     if not pri.empty:
         st.dataframe(pri, hide_index=True, width="stretch")
-        explain("Each row is a **group of patients sharing a modifiable risk factor** (at least 50 patients) whose "
+        explain_text("Each row is a **group of patients sharing a modifiable risk factor** (at least 50 patients) whose "
                 "hypertension prevalence is **above the average** for your selection, ranked from highest. "
                 "These are **groups**, not individual patients.",
                 [f"The highest-prevalence group is **{pri.iloc[0]['Patient group']}** "
@@ -748,7 +806,7 @@ else:
 
     top3 = ors[sig].sort_values("OR", ascending=False).head(3)
     nonsig = ors[~sig].index.tolist()
-    explain("Each bar is one factor compared with its **reference group** (in brackets). The label is the **adjusted odds "
+    explain_text("Each bar is one factor compared with its **reference group** (in brackets). The label is the **adjusted odds "
             "ratio**: how many times higher the odds of hypertension are, **holding all other factors constant** "
             "(including age). Bars start at the **black line (1× = no difference)**: **red bars to the right raise the odds**, "
             "green bars to the left lower them, and **grey bars are not statistically significant**. The thin lines are "
@@ -761,10 +819,60 @@ else:
              "filtered subsets, because small subsets give unstable estimates."],
             "This is an explanatory model of population patterns, not a tool to predict any individual's risk.")
 
-    with st.expander("Limitations"):
-        st.markdown("""
-- Cross-sectional data: associations, not causation.
-- Lifestyle factors are self-reported categories.
-- The dataset label uses a single BP reading at the US 130/80 threshold; NICE requires confirmation by ambulatory or home monitoring at 140/90.
-- Medication, ethnicity and deprivation – all important for hypertension – are not recorded.
-""")
+    # ---------- Limitations (always visible)
+    st.subheader("⚠️ Limitations – read before acting on these results")
+    limitations = [
+        "**Associations, not causes.** The data are a single snapshot (cross-sectional), so they cannot show that a factor "
+        "causes hypertension; patients already told they have high BP may also have changed their lifestyle.",
+        "**Single BP reading at the US threshold.** The dataset label is BP ≥130/80 from one reading; NICE NG136 uses "
+        "140/90 and requires confirmation by ambulatory or home monitoring.",
+        "**Self-reported lifestyle.** Salt, activity, alcohol, smoking and stress are broad self-reported categories, not measurements.",
+        "**Missing information.** Medication, ethnicity, deprivation and kidney diagnoses – all important for hypertension – are not recorded.",
+        "**Data cleaning choices.** Alcohol blanks were treated as non-drinkers and small gaps (≤4% per variable) were filled "
+        "with group medians; the notebook's sensitivity checks show the main results do not change.",
+        f"**Odds ratios exaggerate risk ratios** when the outcome is common ({data[OUTCOME].mean():.0%} here), so read them as "
+        "relative strength, not absolute risk.",
+        "**One clinic.** Results may not generalise to other practices or populations.",
+    ]
+    if len(df) < 500:
+        limitations.append(f"**Small selection.** Only {len(df):,} patients are selected, so percentages on this page are less stable.")
+    with st.container(border=True):
+        st.markdown("\n".join(f"- {x}" for x in limitations))
+
+    # ---------- Downloads for this page
+    st.subheader("📥 Download this page")
+
+    report = [f"# Hypertension Patterns Explorer – key findings report",
+              f"Generated: {date.today():%d %B %Y}",
+              f"Hypertension definition: BP {OUTCOME_NAME}",
+              f"Selection: {SELECTION} ({len(df):,} of {len(data):,} patients)",
+              f"Hypertension prevalence in selection: {rate:.1f}% "
+              f"(US 130/80: {df['HTN'].mean() * 100:.1f}%; UK NICE 140/90: {df['HTN_NICE'].mean() * 100:.1f}%)",
+              "", "## Key findings for this selection"]
+    report += [f"- {plain_text(t)}: {plain_text(b)}" for t, b in cards] or ["- Selection too small to summarise reliably."]
+    report += [f"- Whole population: {cards_overall}"]
+    report += ["", "## Patient groups to prioritise (modifiable factor, ≥50 patients, above average)"]
+    report += ([f"- {r['Patient group']}: {r['Hypertension prevalence (%)']:.0f}% of {r['Patients']:,} patients "
+                f"– {r['Compared with average']}" for _, r in pri.iterrows()] if not pri.empty else ["- None above average."])
+    report += ["", f"## Factors linked to hypertension after adjustment (full 5,000 patients, {OUTCOME_NAME})"]
+    report += [f"- {i}: odds ratio {r['OR']:.2f} (95% CI {r['low']:.2f}–{r['high']:.2f})"
+               for i, r in ors[sig].sort_values("OR", ascending=False).iterrows()]
+    if nonsig:
+        report += ["- Not significant after adjustment: " + ", ".join(nonsig)]
+    report += ["", "## Limitations"] + [f"- {plain_text(x)}" for x in limitations]
+    report += ["", "Educational, population-level tool only. It does not diagnose, predict or replace clinical "
+                   "judgement for any individual patient."]
+
+    d1, d2, d3 = st.columns(3)
+    with d1:
+        st.download_button("⬇️ Key findings & limitations report (.md)", "\n".join(report).encode("utf-8"),
+                           file_name=f"key_findings_report_{slug()}.md", mime="text/markdown", key="dl_report",
+                           help="A short report of this page for your current definition and filters – opens in any text editor.")
+    with d2:
+        if not pri.empty:
+            download_csv(pri, "priority_groups", "Priority groups (CSV)")
+    with d3:
+        download_csv(ors.reset_index(names="Factor").rename(columns={"OR": "Adjusted odds ratio", "low": "CI low",
+                                                                     "high": "CI high", "p": "p-value"}).round(4),
+                     "adjusted_odds_ratios", "Adjusted odds ratios (CSV)")
+
