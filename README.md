@@ -11,7 +11,7 @@ Exploratory analysis of 5,000 anonymised primary-care patients to understand wha
 | File | Purpose |
 |---|---|
 | `st20368075_CMP7005_PRAC1.ipynb` | Full analysis: research questions, data understanding, preprocessing, EDA, conclusion |
-| `app.py` | Streamlit application (population overview, interactive risk-factor explorer, key findings) |
+| `app.py` | Streamlit dashboard: audience & decisions page, population overview, interactive risk-factor explorer, key findings & priority groups – with dynamic explanations under every chart |
 | `hypertension_dataset_5000.csv` | Raw dataset |
 | `hypertension_clean.csv` | Output of the notebook's preprocessing pipeline (used by the app) |
 | `requirements.txt` | Python dependencies |
@@ -24,10 +24,15 @@ jupyter notebook st20368075_CMP7005_PRAC1.ipynb   # run all cells (creates hyper
 streamlit run app.py
 ```
 
+## Tested environment
+
+Developed and tested with Python 3.13, pandas 3.0, numpy 2.5, statsmodels 0.15, Streamlit 1.68 and Plotly 7.2.
+`requirements.txt` sets each library to the tested version or newer, but below the next major release, so future breaking versions are not installed.
+
 ## Key findings
 
 1. Salt is the strongest modifiable factor (prevalence 18% low vs 54% very high; adjusted OR 9.2).
-2. Risk factors accumulate: 13% prevalence with none vs 57% with three or more.
-3. Men under 40 have about 2.5× the prevalence of women of the same age.
+2. Risk factors accumulate: 16% prevalence with no modifiable risk factors vs 62% with three or more (all patients).
+3. Men under 40 have about 2.5× the prevalence of women of the same age; the gap narrows significantly with age (age × sex interaction p = 0.013).
 4. Hypertension clusters with raised waist, glucose, cholesterol and creatinine.
 5. The dataset label uses the US 130/80 threshold; under UK NICE 140/90 prevalence falls from 35% to 12%.
