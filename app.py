@@ -151,6 +151,26 @@ def adjusted_odds_ratios(df: pd.DataFrame, outcome: str) -> pd.DataFrame:
     return out.sort_values("OR")
 
 
+def page_intro(who: str, text: str):
+    """Short description under each page title: who uses the page and for what decision."""
+    with st.container(border=True):
+        st.markdown(f"**{who}** {text}")
+
+
+def selection_line():
+    """Definition and filter summary, shown under the KPI row."""
+    st.caption(base_caption)
+
+
+def kpi_row():
+    c1, c2, c3, c4 = st.columns(4)
+    c1.metric("Patients selected", f"{len(df):,}")
+    c2.metric("Hypertension prevalence", f"{rate:.1f}%", help=f"{int(df[OUTCOME].sum()):,} patients")
+    c3.metric("Age range", f"{df['Age'].min():.0f}–{df['Age'].max():.0f}", help=f"Median {df['Age'].median():.0f} years")
+    c4.metric("Female / Male", f"{(df['Gender'] == 'Female').mean():.0%} / {(df['Gender'] == 'Male').mean():.0%}")
+    selection_line()
+
+
 # ------------------------------------------------------------------ data + sidebar
 try:
     data = load_data(DATA_PATH)
@@ -265,13 +285,10 @@ if page.startswith("0"):
 # ================================================================== PAGE 1 – OVERVIEW
 elif page.startswith("1"):
     st.title("Our patient population")
-    st.caption(base_caption)
-
-    c1, c2, c3, c4 = st.columns(4)
-    c1.metric("Patients", f"{len(df):,}")
-    c2.metric("Hypertension prevalence", f"{rate:.1f}%", help=f"{int(df[OUTCOME].sum()):,} patients")
-    c3.metric("Age range", f"{df['Age'].min():.0f}–{df['Age'].max():.0f}", help=f"Median {df['Age'].median():.0f} years")
-    c4.metric("Female / Male", f"{(df['Gender'] == 'Female').mean():.0%} / {(df['Gender'] == 'Male').mean():.0%}")
+    page_intro("👩‍⚕️ For GPs and practice nurses:",
+               "start here to see how many of the selected patients have hypertension, which age groups and sex "
+               "carry most of it, and which risk factors are common. Use it to decide **who to invite for BP checks first**.")
+    kpi_row()
 
     if OUTCOME == "HTN":
         st.info(f"**Definition matters:** {df['HTN'].mean() * 100:.0f}% of this selection meet the dataset's US threshold "
@@ -287,7 +304,8 @@ elif page.startswith("1"):
                  hover_data={"Patients": True, "Prevalence (%)": ":.1f"},
                  labels={"Age_Band": "Age group", "Gender": "Sex"})
     fig.update_traces(textposition="outside", cliponaxis=False)
-    fig.update_layout(yaxis_range=[0, 105], height=420, legend_title_text="Sex")
+    fig.update_layout(yaxis_range=[0, 105], height=420, legend_title_text="Sex",
+                      xaxis_title="Age group (years)", yaxis_title="Patients with hypertension (%)")
     st.plotly_chart(fig, width="stretch")
 
     by_age = in_order(prevalence(df, "Age_Band", OUTCOME), "Age_Band")
@@ -359,7 +377,8 @@ elif page.startswith("1"):
                  color_discrete_sequence=[BLUE],
                  hover_data={"Patients": True, "Prevalence among them (%)": ":.1f", "% of patients": ":.1f"})
     fig.update_traces(textposition="outside", cliponaxis=False)
-    fig.update_layout(height=380, xaxis_range=[0, 105], yaxis_title="")
+    fig.update_layout(height=380, xaxis_range=[0, 105], xaxis_title="Selected patients with this risk factor (%)",
+                      yaxis_title="Risk factor")
     st.plotly_chart(fig, width="stretch")
 
     top = profile.sort_values("% of patients", ascending=False).head(3)
@@ -386,7 +405,9 @@ elif page.startswith("1"):
                  text=stages.apply(lambda r: f"{r['Patients']:,} ({r['Share (%)']:.0f}%)", axis=1),
                  color_discrete_sequence=["#4C72B0", "#DD8452", "#C44E52", "#8B0000"])
     fig.update_traces(textposition="outside", cliponaxis=False)
-    fig.update_layout(showlegend=False, height=360, yaxis_range=[0, stages["Patients"].max() * 1.2])
+    fig.update_layout(showlegend=False, height=360, yaxis_range=[0, stages["Patients"].max() * 1.2],
+                      xaxis_title="Blood-pressure stage" + (" (US ACC/AHA)" if OUTCOME == "HTN" else " (UK NICE NG136)"),
+                      yaxis_title="Number of patients")
     st.plotly_chart(fig, width="stretch")
 
     if OUTCOME == "HTN":
@@ -422,7 +443,10 @@ elif page.startswith("1"):
 # ================================================================== PAGE 2 – EXPLORE
 elif page.startswith("2"):
     st.title("Explore risk factors")
-    st.caption(base_caption)
+    page_intro("🩺 For GPs and practice nurses:",
+               "ask *which patients are most at risk, and why?* Compare one factor, two factors together, the number of "
+               "risk factors, and smoking at the same age. Use it to decide **which lifestyle advice to give, and to whom**.")
+    kpi_row()
 
     tab1, tab2, tab3, tab4 = st.tabs(["One factor", "Two factors together", "Risk factors add up", "Smoking and age"])
 
@@ -437,7 +461,7 @@ elif page.startswith("2"):
         fig.update_traces(textposition="inside", insidetextanchor="start", textfont_color="white")
         fig.add_hline(y=rate, line_dash="dash", line_color=GREY,
                       annotation_text=f"selection average {rate:.0f}%", annotation_position="top left")
-        fig.update_layout(yaxis_range=[0, 100], xaxis_title=FACTOR_LABELS[factor], height=430)
+        fig.update_layout(yaxis_range=[0, 100], xaxis_title=FACTOR_LABELS[factor], yaxis_title="Patients with hypertension (%)", height=430)
         st.plotly_chart(fig, width="stretch")
 
         name = FACTOR_LABELS[factor].lower()
@@ -530,7 +554,8 @@ elif page.startswith("2"):
                      text=t["Prevalence (%)"].round(0).astype(int).astype(str) + "%", hover_data={"Patients": True},
                      labels={"Risk_Factors": "Number of modifiable risk factors", "Family_History_HTN": "Family history"})
         fig.update_traces(textposition="outside", cliponaxis=False)
-        fig.update_layout(yaxis_range=[0, 105], height=430)
+        fig.update_layout(yaxis_range=[0, 105], height=430, xaxis_title="Number of modifiable risk factors (0 to 3+)",
+                          yaxis_title="Patients with hypertension (%)")
         st.plotly_chart(fig, width="stretch")
 
         points = []
@@ -570,7 +595,7 @@ elif page.startswith("2"):
                      text=t["Prevalence (%)"].round(0).astype(int).astype(str) + "%", title="A. Crude prevalence (all ages mixed)",
                      hover_data={"Patients": True}, labels={"Smoking_Status": "Smoking status"})
         fig.update_traces(textposition="outside", cliponaxis=False)
-        fig.update_layout(yaxis_range=[0, 105], height=380)
+        fig.update_layout(yaxis_range=[0, 105], height=380, xaxis_title="Smoking status", yaxis_title="Patients with hypertension (%)")
         c1.plotly_chart(fig, width="stretch")
         c1.caption("Mean age – " + " · ".join(f"{k}: {ages[k]:.0f} y" for k in ORDERS["Smoking_Status"] if k in ages))
         t2 = in_order(prevalence(df, ["Age_Band", "Smoking_Status"], OUTCOME), "Age_Band")
@@ -578,7 +603,7 @@ elif page.startswith("2"):
                       color_discrete_map={"Never": BLUE, "Former": "#DD8452", "Current": RED},
                       title="B. Prevalence within each age group", hover_data={"Patients": True},
                       labels={"Age_Band": "Age group", "Smoking_Status": "Smoking status"})
-        fig.update_layout(yaxis_range=[0, 100], height=380)
+        fig.update_layout(yaxis_range=[0, 100], height=380, xaxis_title="Age group (years)", yaxis_title="Patients with hypertension (%)")
         c2.plotly_chart(fig, width="stretch")
 
         # Age-standardised rates: weight each band's rate by the selection's age distribution
@@ -617,7 +642,10 @@ elif page.startswith("2"):
 # ================================================================== PAGE 3 – FINDINGS
 else:
     st.title("Key findings & actions")
-    st.caption(base_caption)
+    page_intro("📋 For the clinical lead and practice manager:",
+               "turn the patterns into decisions – the key findings, a ranked list of **patient groups to prioritise**, "
+               "and which factors stay important once all others are taken into account. Use it to **plan clinics and campaigns**.")
+    kpi_row()
 
     st.subheader("Key findings for your current selection")
     cards = []
@@ -682,25 +710,49 @@ else:
     st.subheader("Which factors remain linked to hypertension after adjusting for all the others?")
     ors = adjusted_odds_ratios(data, OUTCOME)
     sig = ors["p"] < 0.05
-    fig = go.Figure(go.Scatter(
-        x=ors["OR"], y=ors.index, mode="markers",
-        marker=dict(color=np.where(sig, RED, GREY), size=11),
-        error_x=dict(type="data", symmetric=False, array=ors["high"] - ors["OR"], arrayminus=ors["OR"] - ors["low"],
-                     color=GREY),
-        hovertemplate="%{y}<br>Adjusted odds ratio: %{x:.2f}<extra></extra>"))
-    fig.add_vline(x=1, line_color="black")
+    only_sig = st.toggle("Show only statistically significant factors", value=False)
+    plot = ors[sig] if only_sig else ors
+    psig = plot["p"] < 0.05
+    effect = np.where(~psig, "Not significant", np.where(plot["OR"] > 1, "Raises the odds", "Lowers the odds"))
+    colour_map = {"Raises the odds": RED, "Lowers the odds": "#55A868", "Not significant": GREY}
+    fig = go.Figure()
+    for eff in ["Raises the odds", "Lowers the odds", "Not significant"]:
+        sub = plot[effect == eff]
+        if sub.empty:
+            continue
+        fig.add_trace(go.Bar(
+            y=sub.index, x=sub["OR"] - 1, base=1, orientation="h", name=eff, marker_color=colour_map[eff],
+            customdata=np.stack([sub["OR"], sub["low"], sub["high"], sub["p"]], axis=1),
+            error_x=dict(type="data", symmetric=False, array=sub["high"] - sub["OR"],
+                         arrayminus=sub["OR"] - sub["low"], color="#666", thickness=1.2, width=3),
+            hovertemplate="<b>%{y}</b><br>Adjusted odds ratio: %{customdata[0]:.2f}×"
+                          "<br>95% CI: %{customdata[1]:.2f}–%{customdata[2]:.2f}<br>p = %{customdata[3]:.3f}<extra></extra>"))
+    # value labels placed just beyond the end of each confidence interval so they never overlap it
+    up = plot["OR"] >= 1
+    fig.add_trace(go.Scatter(
+        x=np.where(up, plot["high"] * 1.06, plot["low"] / 1.06), y=plot.index, mode="text",
+        text=[f"<b>{v:.2f}×</b>" if abs(v - 1) < 0.1 else f"<b>{v:.1f}×</b>" for v in plot["OR"]], textposition=np.where(up, "middle right", "middle left"),
+        showlegend=False, hoverinfo="skip", cliponaxis=False))
+    fig.add_vline(x=1, line_color="black", line_width=2,
+                  annotation_text="1× = no difference", annotation_position="top")
     ticks = [0.5, 0.75, 1, 1.5, 2, 3, 5, 10, 15]
-    fig.update_xaxes(type="log", tickvals=ticks, ticktext=[f"{t:g}×" for t in ticks])
-    fig.update_layout(xaxis_title="Adjusted odds ratio (log scale; black line = 1 = no effect) – red = significant, grey = not significant",
-                      height=720, margin=dict(l=10), yaxis=dict(tickfont=dict(size=12)))
+    fig.update_xaxes(type="log", tickvals=ticks, ticktext=[f"{t:g}×" for t in ticks],
+                     range=[np.log10(0.6), np.log10(max(20, plot["high"].max() * 1.6))])
+    fig.update_yaxes(categoryorder="array", categoryarray=plot.sort_values("OR").index.tolist())
+    fig.update_layout(xaxis_title="Adjusted odds ratio – how many times higher the odds of hypertension (log scale)",
+                      yaxis_title="Factor (compared with its reference group)", barmode="overlay",
+                      legend=dict(orientation="h", y=1.06, x=0, title_text=""),
+                      height=max(380, 34 * len(plot) + 140), margin=dict(l=10, t=60),
+                      yaxis=dict(tickfont=dict(size=12)))
     st.plotly_chart(fig, width="stretch")
 
     top3 = ors[sig].sort_values("OR", ascending=False).head(3)
     nonsig = ors[~sig].index.tolist()
-    explain("Each dot is one factor compared with its **reference group** (in brackets). The dot is the **adjusted odds "
+    explain("Each bar is one factor compared with its **reference group** (in brackets). The label is the **adjusted odds "
             "ratio**: how many times higher the odds of hypertension are, **holding all other factors constant** "
-            "(including age). Dots **right of the black line** raise the odds, dots left of it lower them. The grey "
-            "lines are 95% confidence intervals; **red dots are statistically significant**, grey ones are not.",
+            "(including age). Bars start at the **black line (1× = no difference)**: **red bars to the right raise the odds**, "
+            "green bars to the left lower them, and **grey bars are not statistically significant**. The thin lines are "
+            "95% confidence intervals. Use the switch above to hide non-significant factors.",
             ["Strongest independent factors: " + "; ".join(f"**{i}** ({r['OR']:.1f}× the odds)" for i, r in top3.iterrows()) + ".",
              ("Not significant after adjustment: " + ", ".join(f"**{x}**" for x in nonsig)
               + " – their crude differences are explained by other factors such as age.") if nonsig else
