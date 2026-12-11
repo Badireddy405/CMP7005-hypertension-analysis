@@ -1,8 +1,9 @@
-pandas>=2.0
-numpy>=1.24
-matplotlib>=3.7
-seaborn>=0.13
-scipy>=1.10
-statsmodels>=0.14
-streamlit>=1.35
-plotly>=5.18
+# Tested versions (Dec 2026). Each library is limited to the tested major release to avoid future breaking changes.
+pandas>=3.0.5,<4
+numpy>=2.5.3,<3
+matplotlib>=3.11,<4
+seaborn>=0.13.2,<0.14
+scipy>=1.18,<2
+statsmodels>=0.15,<0.16
+streamlit>=1.68,<2
+plotly>=7.2,<8
