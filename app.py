@@ -12,7 +12,7 @@ Design principles (v2):
     (e.g. men = blue, women = orange, hypertension = red), and ordered categories use a light-to-dark
     ramp of one hue so "darker = higher risk level". Palette checked for colour-blind separation.
   * Different questions get different chart forms: donuts for part-of-a-whole, lines for trends across
-    age, lollipops for ranking, bar charts / histograms / box plots for measurements, a heatmap for two factors, a sunburst for drill-down.
+    age, lollipops for ranking, bar charts / histograms / box plots for measurements, and a heatmap for two factors.
 
 Run with:  streamlit run app.py
 Requires:  hypertension_clean.csv (created by the preprocessing pipeline in the notebook)
@@ -530,8 +530,8 @@ elif page.startswith("2"):
          "🩺 For GPs and Practice Nurses")
     st.caption(base_caption)
 
-    tab1, tab2, tab3, tab4, tab5, tab6 = st.tabs(["📊 One Factor", "🔲 Two Factors Together", "📏 Health Measurements",
-                                                  "📈 Risk Factors Add Up", "🚬 Smoking and Age", "🌐 Drill-Down View"])
+    tab1, tab2, tab3, tab4, tab5 = st.tabs(["📊 One Factor", "🔲 Two Factors Together", "📏 Health Measurements",
+                                            "📈 Risk Factors Add Up", "🚬 Smoking and Age"])
 
     # ---------- Tab 1: one factor (bars in that factor's own colour ramp)
     with tab1:
@@ -810,38 +810,6 @@ elif page.startswith("2"):
                  "groups **within each age group**, so like is compared with like (**aqua = never, yellow = former, red = "
                  "current**). If the gap in A shrinks in B, age – not smoking history – was driving it.",
                  f"{len(small)} point(s) in chart B are based on fewer than {MIN_RELIABLE_N} patients." if not small.empty else None)
-
-    # ---------- Tab 6: drill-down sunburst – NEW
-    with tab6:
-        st.markdown("Click a segment to **zoom in** on that group; click the centre to zoom back out.")
-        third = st.selectbox("Outer ring", MODIFIABLE,
-                             format_func=FACTOR_LABELS.get)
-        g = df.groupby(["Gender", "Age_Band", third], observed=True)[OUTCOME].agg(["size", "mean"]).reset_index()
-        g["Prevalence (%)"] = g["mean"] * 100
-        fig = px.sunburst(g, path=["Gender", "Age_Band", third], values="size", color="Prevalence (%)",
-                          color_continuous_scale="Reds", range_color=[0, 80],
-                          hover_data={"size": True, "Prevalence (%)": ":.1f"})
-        fig.update_traces(insidetextorientation="radial", marker_line=dict(color="white", width=1.5),
-                          hovertemplate="<b>%{label}</b><br>Patients: %{value}<br>Hypertension: %{color:.1f}%<extra></extra>")
-        fig.update_layout(coloraxis_colorbar=dict(title="Prevalence %", thickness=12))
-        st.plotly_chart(style(fig, 620, legend=False), width="stretch")
-
-        top_g = g[g["size"] >= MIN_RELIABLE_N].sort_values("Prevalence (%)", ascending=False).head(3)
-        points = [f"Highest-prevalence groups (≥{MIN_RELIABLE_N} patients): " + "; ".join(
-            f"**{r['Gender'].lower()}s aged {r['Age_Band']} with {FACTOR_LABELS[third].lower()} '{r[third]}'** "
-            f"({pct(r['Prevalence (%)'])}, n={int(r['size'])})" for _, r in top_g.iterrows()) + "."] if not top_g.empty else []
-        if not top_g.empty:
-            r0 = top_g.iloc[0]
-            s_text = (f"The highest-prevalence sub-group is **{r0['Gender'].lower()}s aged {r0['Age_Band']} with "
-                      f"{FACTOR_LABELS[third].lower()} '{r0[third]}'**: {pct(r0['Prevalence (%)'])} of {int(r0['size'])} patients, "
-                      f"compared with {pct(rate)} across the selection.")
-        else:
-            s_text = f"No sub-group has at least {MIN_RELIABLE_N} patients in this selection – widen the filters."
-        insights_s(s_text, points,
-                 "Rings go from the centre outwards: **sex → age group → the factor you choose**. The **size of each "
-                 "segment** is the number of patients; the **colour** is hypertension prevalence (darker red = higher). "
-                 "Use it to find small, high-risk sub-groups that the other charts average away.",
-                 "Outer segments can be very small – hover to check the number of patients before drawing conclusions.")
 
 
 # ================================================================== PAGE 3 – FINDINGS
