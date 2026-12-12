@@ -12,7 +12,7 @@ Design principles (v2):
     (e.g. men = blue, women = orange, hypertension = red), and ordered categories use a light-to-dark
     ramp of one hue so "darker = higher risk level". Palette checked for colour-blind separation.
   * Different questions get different chart forms: donuts for part-of-a-whole, lines for trends across
-    age, lollipops for ranking, violins for distributions, a heatmap for two factors, a sunburst for drill-down.
+    age, lollipops for ranking, bar charts / histograms / box plots for measurements, a heatmap for two factors, a sunburst for drill-down.
 
 Run with:  streamlit run app.py
 Requires:  hypertension_clean.csv (created by the preprocessing pipeline in the notebook)
@@ -530,7 +530,7 @@ elif page.startswith("2"):
          "🩺 For GPs and Practice Nurses")
     st.caption(base_caption)
 
-    tab1, tab2, tab3, tab4, tab5, tab6 = st.tabs(["📊 One Factor", "🔲 Two Factors Together", "🎻 Health Measurements",
+    tab1, tab2, tab3, tab4, tab5, tab6 = st.tabs(["📊 One Factor", "🔲 Two Factors Together", "📏 Health Measurements",
                                                   "📈 Risk Factors Add Up", "🚬 Smoking and Age", "🌐 Drill-Down View"])
 
     # ---------- Tab 1: one factor (bars in that factor's own colour ramp)
@@ -639,19 +639,49 @@ elif page.startswith("2"):
                  f"{n_small} of {len(t)} squares have fewer than {MIN_RELIABLE_N} patients – do not over-interpret them."
                  if n_small else None)
 
-    # ---------- Tab 3: health measurements (violin plots) – NEW
+    # ---------- Tab 3: health measurements (common chart types: bar of averages, histogram, box plot)
     with tab3:
         a, b = st.columns([2, 1])
         measure = a.selectbox("Choose a measurement", list(MEASURES), format_func=MEASURES.get)
         split_sex = b.toggle("Split by sex", value=False, disabled=df["Gender"].nunique() < 2)
+        chart_type = st.radio("Chart type", ["Bar Chart (Averages)", "Histogram", "Box Plot"], horizontal=True)
         plot_df = df.assign(Status=STATUS)
-        fig = px.violin(plot_df, x="Gender" if split_sex else "Status", y=measure, color="Status",
-                        color_discrete_map=STATUS_COLOURS, box=True, points=False,
-                        category_orders={"Status": ["No hypertension", "Hypertension"], "Gender": ["Female", "Male"]},
-                        labels={measure: MEASURES[measure], "Status": "", "Gender": "Sex"})
-        fig.update_traces(meanline_visible=True, width=0.8, line_width=1.5,
-                          hovertemplate=MEASURES[measure] + ": %{y}<extra></extra>")
-        fig.update_layout(violinmode="group")
+        status_order = ["No hypertension", "Hypertension"]
+        x_col = "Gender" if split_sex else "Status"
+
+        if chart_type == "Bar Chart (Averages)":
+            by = ["Gender", "Status"] if split_sex else ["Status"]
+            avg = plot_df.groupby(by, observed=True)[measure].agg(["mean", "count"]).reset_index()
+            fig = px.bar(avg, x=x_col, y="mean", color="Status", barmode="group",
+                         color_discrete_map=STATUS_COLOURS, text=avg["mean"].round(1),
+                         category_orders={"Status": status_order, "Gender": ["Female", "Male"]},
+                         hover_data={"count": True}, labels={"mean": f"Average {MEASURES[measure]}", "Status": "",
+                                                             "Gender": "Sex", "count": "Patients"})
+            fig.update_traces(textposition="outside", cliponaxis=False, marker_cornerradius=6, textfont_color="#1F2933")
+            fig.update_yaxes(range=[0, avg["mean"].max() * 1.2])
+            fig.update_layout(bargap=0.45, bargroupgap=0.08)
+            how = ("Each **bar** is the **average (mean)** value of the measurement in a group. **Red = hypertension, "
+                   "grey = no hypertension.** The label on top is the exact average. Turn on **Split by sex** to compare "
+                   "men and women.")
+        elif chart_type == "Histogram":
+            fig = px.histogram(plot_df, x=measure, color="Status", barmode="overlay", nbins=35, opacity=0.65,
+                               histnorm="percent", facet_col="Gender" if split_sex else None,
+                               color_discrete_map=STATUS_COLOURS,
+                               category_orders={"Status": status_order, "Gender": ["Female", "Male"]},
+                               labels={measure: MEASURES[measure], "Status": ""})
+            fig.update_yaxes(title_text="Patients in group (%)")
+            fig.for_each_annotation(lambda an: an.update(text=an.text.replace("Gender=", "")))
+            how = ("Each **bar** shows the **% of patients in a group** whose value falls in that range, so groups of "
+                   "different sizes can be compared. **Red = hypertension, grey = no hypertension.** If the red bars sit "
+                   "further to the right, patients with hypertension tend to have higher values.")
+        else:
+            fig = px.box(plot_df, x=x_col, y=measure, color="Status", color_discrete_map=STATUS_COLOURS, points=False,
+                         category_orders={"Status": status_order, "Gender": ["Female", "Male"]},
+                         labels={measure: MEASURES[measure], "Status": "", "Gender": "Sex"})
+            fig.update_layout(boxmode="group")
+            how = ("Each **box** holds the **middle 50% of patients**; the line inside is the **median** and the whiskers "
+                   "show the usual range. **Red = hypertension, grey = no hypertension.** If the red box sits higher, "
+                   "patients with hypertension tend to have higher values.")
         st.plotly_chart(style(fig, 450), width="stretch")
 
         yes = plot_df.loc[plot_df["Status"] == "Hypertension", measure]
@@ -667,19 +697,19 @@ elif page.startswith("2"):
                            if p < 0.05 else f"do **not** differ significantly (p = {p:.2f})."))
             overlap = ((no >= yes.quantile(0.25)) & (no <= yes.quantile(0.75))).mean() * 100
             points.append(f"**{overlap:.0f}%** of patients without hypertension fall inside the middle half of the "
-                          "hypertensive group – the shapes overlap a lot, so this measurement alone cannot separate patients.")
-            s_text = (f"Patients with hypertension have a median {MEASURES[measure].split(' (')[0]} of **{yes.median():.1f}** vs "
-                      f"**{no.median():.1f}** without ({yes.median() - no.median():+.1f} {unit}); the difference is "
+                          "hypertensive group – the two groups overlap a lot, so this measurement alone cannot separate patients.")
+            use_mean = chart_type.startswith("Bar")
+            stat_name = "an average" if use_mean else "a median"
+            y_stat, n_stat = (yes.mean(), no.mean()) if use_mean else (yes.median(), no.median())
+            s_text = (f"Patients with hypertension have {stat_name} {MEASURES[measure].split(' (')[0]} of **{y_stat:.1f}** vs "
+                      f"**{n_stat:.1f}** without ({y_stat - n_stat:+.1f} {unit}); the difference is "
                       + ("**statistically significant**" if p < 0.05 else "**not statistically significant**")
-                      + ", but the two shapes overlap heavily.")
+                      + ", but the two groups still overlap a lot.")
         else:
             points.append("One of the two groups is too small in this selection for a reliable comparison.")
             s_text = points[-1]
-        insights_s(s_text, points,
-                 "Each **violin** shows how the measurement is spread in a group: **wider = more patients at that value**. "
-                 "**Red = hypertension, grey = no hypertension.** The box inside marks the middle 50% of patients; the solid "
-                 "line is the median and the dashed line the mean. Turn on **Split by sex** to compare men and women.",
-                 "Gaps up to 4% were filled with the median for the patient's sex and age group, which slightly narrows the violins.")
+        insights_s(s_text, points, how,
+                   "Gaps up to 4% were filled with the median for the patient's sex and age group.")
 
     # ---------- Tab 4: risk factors add up
     with tab4:
@@ -842,9 +872,8 @@ else:
         cards.append(("🏃", "Activity", times(act["Sedentary"], act["Active"]),
                       f"sedentary {pct(act['Sedentary'])} vs active {pct(act['Active'])}", GREEN))
     if cards:
-        cols = st.columns(len(cards))
-        for col, card in zip(cols, cards):
-            finding_card(col, *card)
+        # one bullet per finding; the numbers are recalculated whenever the filters or definition change
+        st.markdown("\n".join(f"- {icon} **{label}: {big}** – {note}." for icon, label, big, note, _ in cards))
     else:
         st.info(f"The current selection has only {len(df):,} patients – too few to summarise reliably. Widen the filters.")
 
