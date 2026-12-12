@@ -5,17 +5,13 @@ An educational, population-level decision-support dashboard for primary-care tea
 (GPs, practice nurses, healthcare assistants and the practice's clinical lead / manager).
 It is NOT a diagnostic tool and makes no predictions about individual patients.
 
-Every chart is followed by:
-  * "How to read this chart"  - fixed guidance on axes, colours and symbols
-  * "What it shows for your selection" - text generated from the data currently
-    selected with the sidebar filters and hypertension definition.
+Every chart and table is followed by a short explanation box: fixed guidance on how to read it,
+then bullet points generated from the data currently selected with the sidebar filters and
+hypertension definition.
 
 Run with:  streamlit run app.py
 Requires:  hypertension_clean.csv (created by the preprocessing pipeline in the notebook)
 """
-import re
-from datetime import date
-
 import numpy as np
 import pandas as pd
 import plotly.express as px
@@ -110,9 +106,7 @@ def pts(x: float) -> str:
 def explain_text(how_to_read: str, points: list, caution: str | None = None, kind: str = "chart"):
     """Standard explanation box shown under every chart or table."""
     with st.container(border=True):
-        st.markdown(f"**📖 How to read this {kind}**")
         st.markdown(how_to_read)
-        st.markdown("**🔎 What it shows for your current selection**")
         st.markdown("\n".join(f"- {p}" for p in points))
         if caution:
             st.caption(f"⚠️ {caution}")
@@ -154,21 +148,6 @@ def adjusted_odds_ratios(df: pd.DataFrame, outcome: str) -> pd.DataFrame:
     return out.sort_values("OR")
 
 
-def plain_text(text: str) -> str:
-    return text.replace("**", "")
-
-
-def slug() -> str:
-    """Short text describing the selection, used in download file names."""
-    return re.sub(r"[^A-Za-z0-9]+", "_", f"{OUTCOME_NAME}_{SELECTION}").strip("_").lower()
-
-
-def download_csv(table: pd.DataFrame, name: str, label: str = "Download the data behind this chart (CSV)"):
-    """Download button for a chart's or table's underlying data, tagged with the current definition and filters."""
-    st.download_button(f"⬇️ {label}", table.to_csv(index=False).encode("utf-8-sig"),
-                       file_name=f"{name}_{slug()}.csv", mime="text/csv", key=f"dl_{name}")
-
-
 def page_intro(who: str, text: str):
     """Short description under each page title: who uses the page and for what decision."""
     with st.container(border=True):
@@ -176,7 +155,7 @@ def page_intro(who: str, text: str):
 
 
 def selection_line():
-    """Definition and filter summary, shown under the KPI row."""
+    """Definition and filter summary, shown under each page introduction."""
     st.caption(base_caption)
 
 
@@ -186,7 +165,6 @@ def kpi_row():
     c2.metric("Hypertension prevalence", f"{rate:.1f}%", help=f"{int(df[OUTCOME].sum()):,} patients")
     c3.metric("Age range", f"{df['Age'].min():.0f}–{df['Age'].max():.0f}", help=f"Median {df['Age'].median():.0f} years")
     c4.metric("Female / Male", f"{(df['Gender'] == 'Female').mean():.0%} / {(df['Gender'] == 'Male').mean():.0%}")
-    selection_line()
 
 
 @st.cache_data
@@ -206,8 +184,8 @@ except FileNotFoundError:
     st.stop()
 
 st.sidebar.title("🩺 Hypertension Patterns Explorer")
-page = st.sidebar.radio("Section", ["0. About this dashboard", "1. Population overview",
-                                    "2. Explore risk factors", "3. Key findings & actions"])
+page = st.sidebar.radio("Section", ["1. Population overview", "2. Explore risk factors",
+                                    "3. Key findings & actions"])
 
 st.sidebar.markdown("---")
 st.sidebar.subheader("Hypertension definition")
@@ -241,16 +219,6 @@ st.sidebar.markdown(f"**Current selection:** {SELECTION}  \n**{len(df):,}** of {
 st.sidebar.caption("⚠️ Educational and population-level only. This tool does not diagnose, "
                    "predict or replace clinical judgement for any individual patient.")
 
-if not df.empty:
-    st.sidebar.markdown("---")
-    st.sidebar.subheader("Download data")
-    export_cols = [c for c in data.columns if not c.endswith("_code") and not c.startswith("Smoke_")]
-    st.sidebar.download_button(f"⬇️ Selected patients ({len(df):,} rows, CSV)",
-                               df[export_cols].to_csv(index=False).encode("utf-8-sig"),
-                               file_name=f"selected_patients_{re.sub(r'[^A-Za-z0-9]+', '_', SELECTION).strip('_').lower()}.csv",
-                               mime="text/csv", key="dl_patients",
-                               help="Anonymised records for the current filters, including the cleaned and engineered columns.")
-
 if df.empty:
     st.warning("No patients match these filters. Widen the age range or select at least one sex and family-history option.")
     st.stop()
@@ -260,72 +228,14 @@ base_caption = (f"Hypertension defined as BP {OUTCOME_NAME} · Selection: {SELEC
                 f"({len(df):,} of {len(data):,} patients) · Average prevalence in selection: {rate:.1f}%")
 
 
-# ================================================================== PAGE 0 – ABOUT
-if page.startswith("0"):
-    st.title("Hypertension Patterns Explorer")
-    st.markdown("#### A population-level dashboard to help a primary-care team understand hypertension in its patients")
-
-    c1, c2, c3 = st.columns(3)
-    with c1:
-        with st.container(border=True):
-            st.markdown("### 👩‍⚕️ Who it is for")
-            st.markdown("""
-- **GPs** – to see which patient groups carry the most hypertension
-- **Practice nurses and healthcare assistants** – who run BP checks and give lifestyle advice
-- **Clinical lead / practice manager** – who plans clinics, campaigns and staff time
-- **Trainees and students** – as an educational tool on hypertension risk factors
-""")
-    with c2:
-        with st.container(border=True):
-            st.markdown("### ✅ Decisions it supports")
-            st.markdown("""
-- **Who to prioritise** for BP checks and recalls (e.g. groups with several risk factors)
-- **Which lifestyle advice** matters most locally (e.g. salt, physical activity)
-- **Where to invest** clinic resources (e.g. a salt-reduction or activity programme)
-- **How the definition changes the picture** – US 130/80 vs UK NICE 140/90
-""")
-    with c3:
-        with st.container(border=True):
-            st.markdown("### ⛔ What it does NOT do")
-            st.markdown("""
-- It does **not diagnose** hypertension in any patient
-- It does **not predict** an individual's risk – there is no patient-input form
-- It does **not replace** NICE NG136 or clinical judgement
-- It shows **associations**, not causes (the data are a single snapshot)
-""")
-
-    st.markdown("### 🧭 How to use it in three steps")
-    s1, s2, s3 = st.columns(3)
-    s1.info("**1. Choose the definition** in the sidebar: the dataset's US label (≥130/80) or the UK NICE threshold (≥140/90).")
-    s2.info("**2. Filter the population** by age, sex and family history to focus on the patients you care about.")
-    s3.info("**3. Explore and download.** Under every chart, a box explains how to read it and what it shows for your "
-            "selection. Use the ⬇️ buttons to download the data, tables and a key findings report.")
-
-    st.markdown("### 📊 Your current selection at a glance")
-    m1, m2, m3, m4 = st.columns(4)
-    m1.metric("Patients selected", f"{len(df):,}")
-    m2.metric("Hypertension prevalence", f"{rate:.1f}%", help=f"Definition: {OUTCOME_NAME}")
-    m3.metric("Under US 130/80", f"{df['HTN'].mean() * 100:.1f}%")
-    m4.metric("Under UK NICE 140/90", f"{df['HTN_NICE'].mean() * 100:.1f}%")
-
-    with st.expander("📁 About the data"):
-        st.markdown("""
-- **5,000 anonymised adult patients** from one primary-care clinic: demographics, body measurements,
-  self-reported lifestyle and blood results.
-- The dataset's hypertension label is defined **only by blood pressure (≥130/80)**, so BP itself is
-  never used as a risk factor in this dashboard.
-- The data are a **single snapshot**: they show which factors go together with hypertension, not what causes it.
-- Full analysis, preprocessing decisions and statistical tests are in the accompanying Jupyter notebook.
-""")
-
-
 # ================================================================== PAGE 1 – OVERVIEW
-elif page.startswith("1"):
+if page.startswith("1"):
     st.title("Our patient population")
     page_intro("👩‍⚕️ For GPs and practice nurses:",
                "start here to see how many of the selected patients have hypertension, which age groups and sex "
                "carry most of it, and which risk factors are common. Use it to decide **who to invite for BP checks first**.")
     kpi_row()
+    selection_line()
 
     if OUTCOME == "HTN":
         st.info(f"**Definition matters:** {df['HTN'].mean() * 100:.0f}% of this selection meet the dataset's US threshold "
@@ -344,8 +254,6 @@ elif page.startswith("1"):
     fig.update_layout(yaxis_range=[0, 105], height=420, legend_title_text="Sex",
                       xaxis_title="Age group (years)", yaxis_title="Patients with hypertension (%)")
     st.plotly_chart(fig, width="stretch")
-    download_csv(t[["Age_Band", "Gender", "Patients", "Hypertensive", "Prevalence (%)", "ci_low", "ci_high"]].round(1),
-                 "prevalence_by_age_and_sex")
 
     by_age = in_order(prevalence(df, "Age_Band", OUTCOME), "Age_Band")
     points = []
@@ -419,7 +327,6 @@ elif page.startswith("1"):
     fig.update_layout(height=380, xaxis_range=[0, 105], xaxis_title="Selected patients with this risk factor (%)",
                       yaxis_title="Risk factor")
     st.plotly_chart(fig, width="stretch")
-    download_csv(profile.sort_values("% of patients", ascending=False).round(1), "risk_factor_frequency")
 
     top = profile.sort_values("% of patients", ascending=False).head(3)
     hot = profile.dropna().sort_values("Prevalence among them (%)", ascending=False).iloc[0]
@@ -449,7 +356,6 @@ elif page.startswith("1"):
                       xaxis_title="Blood-pressure stage" + (" (US ACC/AHA)" if OUTCOME == "HTN" else " (UK NICE NG136)"),
                       yaxis_title="Number of patients")
     st.plotly_chart(fig, width="stretch")
-    download_csv(stages.round(1), "bp_stages")
 
     if OUTCOME == "HTN":
         s1 = int((df["BP_Category"] == "Stage 1 Hypertension").sum())
@@ -473,8 +379,12 @@ elif page.startswith("1"):
 - **5,000 anonymised adults**, no duplicate records, all values clinically plausible.
 - **The hypertension label is defined by BP alone**, using the US threshold (≥130/80). Blood-pressure readings are
   therefore *not* treated as risk factors; they describe the outcome.
-- **Alcohol:** 27% of records were blank and there was no "none" option. These patients had the lowest
-  hypertension rate, so blanks were treated as **non-drinkers**.
+- **Alcohol – why blanks became "non-drinkers":** 1,368 patients (27%) left alcohol blank, and the form only offered
+  Occasional, Moderate or Heavy – there was no option for people who do not drink. The blank group also had the
+  **lowest hypertension rate (29%)**, below every drinking group, just as non-drinkers would.
+- **Alcohol – checked, not assumed:** dropping these patients gave almost the same results (heavy drinking 2.29 vs
+  2.33 times the odds), whereas filling the blanks with the most common answer would have exaggerated the effect of
+  heavy drinking (2.66). Some blanks may still be drinkers who preferred not to answer.
 - **Other gaps (≤4% per variable)** were filled with the median for the patient's sex and age group.
 - **Lifestyle data are self-reported** and the data are a single snapshot: patterns show *association*, not cause.
 - Units are as recorded (glucose and cholesterol in mg/dL). Categories use NHS/NICE/WHO thresholds converted to mg/dL.
@@ -487,7 +397,7 @@ elif page.startswith("2"):
     page_intro("🩺 For GPs and practice nurses:",
                "ask *which patients are most at risk, and why?* Compare one factor, two factors together, the number of "
                "risk factors, and smoking at the same age. Use it to decide **which lifestyle advice to give, and to whom**.")
-    kpi_row()
+    selection_line()
 
     tab1, tab2, tab3, tab4 = st.tabs(["One factor", "Two factors together", "Risk factors add up", "Smoking and age"])
 
@@ -541,8 +451,6 @@ elif page.startswith("2"):
                 ("Small groups: " + ", ".join(f"{r[factor]} (n={int(r['Patients'])})" for _, r in small.iterrows())
                  + " – treat these percentages with caution.") if not small.empty else None)
         st.dataframe(t[[factor, "Patients", "Hypertensive", "Prevalence (%)"]].round(1), hide_index=True, width="stretch")
-        download_csv(t[[factor, "Patients", "Hypertensive", "Prevalence (%)", "ci_low", "ci_high"]].round(1),
-                     f"prevalence_by_{factor.lower()}", "Download this table (CSV)")
 
     # ---------- Tab 2
     with tab2:
@@ -565,7 +473,6 @@ elif page.startswith("2"):
                                                  "<br>Prevalence: %{z:.1f}%<extra></extra>"))
         fig.update_layout(xaxis_title=FACTOR_LABELS[f2], yaxis_title=FACTOR_LABELS[f1], height=450)
         st.plotly_chart(fig, width="stretch")
-        download_csv(t[[f1, f2, "Patients", "Hypertensive", "Prevalence (%)"]].round(1), "two_factor_heatmap")
 
         reliable = t[t["Patients"] >= MIN_RELIABLE_N]
         if len(reliable) >= 2:
@@ -603,8 +510,6 @@ elif page.startswith("2"):
         fig.update_layout(yaxis_range=[0, 105], height=430, xaxis_title="Number of modifiable risk factors (0 to 3+)",
                           yaxis_title="Patients with hypertension (%)")
         st.plotly_chart(fig, width="stretch")
-        download_csv(t[["Risk_Factors", "Family_History_HTN", "Patients", "Hypertensive", "Prevalence (%)"]].round(1),
-                     "risk_factor_count")
 
         points = []
         for fh in [v for v in ["No", "Yes"] if v in set(t["Family_History_HTN"])]:
@@ -653,8 +558,6 @@ elif page.startswith("2"):
                       labels={"Age_Band": "Age group", "Smoking_Status": "Smoking status"})
         fig.update_layout(yaxis_range=[0, 100], height=380, xaxis_title="Age group (years)", yaxis_title="Patients with hypertension (%)")
         c2.plotly_chart(fig, width="stretch")
-        download_csv(t2[["Age_Band", "Smoking_Status", "Patients", "Hypertensive", "Prevalence (%)"]].round(1),
-                     "smoking_by_age", "Download the data behind charts A and B (CSV)")
 
         # Age-standardised rates: weight each band's rate by the selection's age distribution
         weights = df["Age_Band"].value_counts(normalize=True)
@@ -695,7 +598,7 @@ else:
     page_intro("📋 For the clinical lead and practice manager:",
                "turn the patterns into decisions – the key findings, a ranked list of **patient groups to prioritise**, "
                "and which factors stay important once all others are taken into account. Use it to **plan clinics and campaigns**.")
-    kpi_row()
+    selection_line()
 
     st.subheader("Key findings for your current selection")
     cards = []
@@ -741,7 +644,6 @@ else:
             + (", so young men are the group most easily missed." if int_p < 0.05 and int_or < 1 else ".")
             + " For the dataset label, the notebook's sensitivity checks (complete cases, imputation flags, alternative "
             "alcohol coding) leave the main findings unchanged.")
-    cards_overall = f"Male–female gap {plain_text(gap_txt)} (age × sex interaction OR {int_or:.2f} per decade, p = {int_p:.3f})."
 
     # ---------- Priority groups for decision makers
     st.subheader("Which groups should the practice prioritise?")
@@ -824,57 +726,25 @@ else:
     # ---------- Limitations (always visible)
     st.subheader("⚠️ Limitations – read before acting on these results")
     limitations = [
-        "**Associations, not causes.** The data are a single snapshot (cross-sectional), so they cannot show that a factor "
-        "causes hypertension; patients already told they have high BP may also have changed their lifestyle.",
-        "**Single BP reading at the US threshold.** The dataset label is BP ≥130/80 from one reading; NICE NG136 uses "
-        "140/90 and requires confirmation by ambulatory or home monitoring.",
-        "**Self-reported lifestyle.** Salt, activity, alcohol, smoking and stress are broad self-reported categories, not measurements.",
-        "**Missing information.** Medication, ethnicity, deprivation and kidney diagnoses – all important for hypertension – are not recorded.",
-        "**Data cleaning choices.** Alcohol blanks were treated as non-drinkers and small gaps (≤4% per variable) were filled "
-        "with group medians; the notebook's sensitivity checks show the main results do not change.",
-        f"**Odds ratios exaggerate risk ratios** when the outcome is common ({data[OUTCOME].mean():.0%} here), so read them as "
-        "relative strength, not absolute risk.",
-        "**One clinic.** Results may not generalise to other practices or populations.",
+        "**It shows links, not causes.** The data were collected at one point in time, so we can see which things go "
+        "together with high blood pressure, but not what causes it. For example, someone already told they have high "
+        "blood pressure may have cut down on salt.",
+        "**Blood pressure was measured only once.** A single reading can be high by chance, for example if a patient is "
+        "nervous. This dataset uses 130/80; UK guidance (NICE) uses 140/90 and confirms it with home or 24-hour monitoring.",
+        "**Lifestyle answers come from patients themselves.** Salt, activity, alcohol, smoking and stress are patients' "
+        "own answers in broad groups, not measurements, so some will not be accurate.",
+        "**Some important information is not recorded.** The data do not include medication, ethnicity, income or kidney "
+        "disease, which all affect blood pressure.",
+        "**Some gaps were filled in.** Blank alcohol answers were treated as non-drinkers, and small gaps (4% or less) were "
+        "filled with typical values for the patient's age and sex. Checks in the notebook show this does not change the main results.",
+        f"**\"Times the odds\" is not \"times the risk\".** Because hypertension is common here ({data[OUTCOME].mean():.0%} "
+        "of patients), odds ratios look bigger than the real increase in risk. Use them to compare factors with each "
+        "other, not as a patient's chance of hypertension.",
+        "**Data from one clinic only.** Patients in other practices may be different.",
     ]
     if len(df) < 500:
-        limitations.append(f"**Small selection.** Only {len(df):,} patients are selected, so percentages on this page are less stable.")
+        limitations.append(f"**Small group selected.** Only {len(df):,} patients match your filters, so the numbers on "
+                           "this page can change a lot. Widen the filters for a more reliable picture.")
     with st.container(border=True):
         st.markdown("\n".join(f"- {x}" for x in limitations))
-
-    # ---------- Downloads for this page
-    st.subheader("📥 Download this page")
-
-    report = [f"# Hypertension Patterns Explorer – key findings report",
-              f"Generated: {date.today():%d %B %Y}",
-              f"Hypertension definition: BP {OUTCOME_NAME}",
-              f"Selection: {SELECTION} ({len(df):,} of {len(data):,} patients)",
-              f"Hypertension prevalence in selection: {rate:.1f}% "
-              f"(US 130/80: {df['HTN'].mean() * 100:.1f}%; UK NICE 140/90: {df['HTN_NICE'].mean() * 100:.1f}%)",
-              "", "## Key findings for this selection"]
-    report += [f"- {plain_text(t)}: {plain_text(b)}" for t, b in cards] or ["- Selection too small to summarise reliably."]
-    report += [f"- Whole population: {cards_overall}"]
-    report += ["", "## Patient groups to prioritise (modifiable factor, ≥50 patients, above average)"]
-    report += ([f"- {r['Patient group']}: {r['Hypertension prevalence (%)']:.0f}% of {r['Patients']:,} patients "
-                f"– {r['Compared with average']}" for _, r in pri.iterrows()] if not pri.empty else ["- None above average."])
-    report += ["", f"## Factors linked to hypertension after adjustment (full 5,000 patients, {OUTCOME_NAME})"]
-    report += [f"- {i}: odds ratio {r['OR']:.2f} (95% CI {r['low']:.2f}–{r['high']:.2f})"
-               for i, r in ors[sig].sort_values("OR", ascending=False).iterrows()]
-    if nonsig:
-        report += ["- Not significant after adjustment: " + ", ".join(nonsig)]
-    report += ["", "## Limitations"] + [f"- {plain_text(x)}" for x in limitations]
-    report += ["", "Educational, population-level tool only. It does not diagnose, predict or replace clinical "
-                   "judgement for any individual patient."]
-
-    d1, d2, d3 = st.columns(3)
-    with d1:
-        st.download_button("⬇️ Key findings & limitations report (.md)", "\n".join(report).encode("utf-8"),
-                           file_name=f"key_findings_report_{slug()}.md", mime="text/markdown", key="dl_report",
-                           help="A short report of this page for your current definition and filters – opens in any text editor.")
-    with d2:
-        if not pri.empty:
-            download_csv(pri, "priority_groups", "Priority groups (CSV)")
-    with d3:
-        download_csv(ors.reset_index(names="Factor").rename(columns={"OR": "Adjusted odds ratio", "low": "CI low",
-                                                                     "high": "CI high", "p": "p-value"}).round(4),
-                     "adjusted_odds_ratios", "Adjusted odds ratios (CSV)")
 
