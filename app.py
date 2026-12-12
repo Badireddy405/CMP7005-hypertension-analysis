@@ -502,6 +502,7 @@ elif page.startswith("2"):
         fig.update_traces(textposition="inside", insidetextanchor="start", textfont_color="white")
         fig.add_hline(y=rate, line_dash="dash", line_color=GREY,
                       annotation_text=f"selection average {rate:.0f}%", annotation_position="top left")
+        fig.update_xaxes(type="category")  # keeps number-like groups (e.g. "3+") as categories
         fig.update_layout(yaxis_range=[0, 100], xaxis_title=FACTOR_LABELS[factor], yaxis_title="Patients with hypertension (%)", height=430)
         st.plotly_chart(fig, width="stretch")
 
@@ -598,6 +599,7 @@ elif page.startswith("2"):
                      text=t["Prevalence (%)"].round(0).astype(int).astype(str) + "%", hover_data={"Patients": True},
                      labels={"Risk_Factors": "Number of modifiable risk factors", "Family_History_HTN": "Family history"})
         fig.update_traces(textposition="outside", cliponaxis=False)
+        fig.update_xaxes(type="category")  # "0", "1", "2" look numeric; without this Plotly drops the "3+" bars
         fig.update_layout(yaxis_range=[0, 105], height=430, xaxis_title="Number of modifiable risk factors (0 to 3+)",
                           yaxis_title="Patients with hypertension (%)")
         st.plotly_chart(fig, width="stretch")
