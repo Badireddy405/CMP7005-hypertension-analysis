@@ -5,9 +5,8 @@ An educational, population-level decision-support dashboard for primary-care tea
 (GPs, practice nurses, healthcare assistants and the practice's clinical lead / manager).
 It is NOT a diagnostic tool and makes no predictions about individual patients.
 
-Every chart and table is followed by a short explanation box: fixed guidance on how to read it,
-then bullet points generated from the data currently selected with the sidebar filters and
-hypertension definition.
+Every chart and table is followed by a short explanation box on how to read it, plus a warning
+when a group in the current selection has fewer than 30 patients.
 
 Run with:  streamlit run app.py
 Requires:  hypertension_clean.csv (created by the preprocessing pipeline in the notebook)
@@ -107,7 +106,7 @@ def explain_text(how_to_read: str, points: list, caution: str | None = None, kin
     """Standard explanation box shown under every chart or table."""
     with st.container(border=True):
         st.markdown(how_to_read)
-        st.markdown("\n".join(f"- {p}" for p in points))
+        # data-driven bullet points (`points`) are no longer shown; only the reading guide and any caution
         if caution:
             st.caption(f"⚠️ {caution}")
 
@@ -626,12 +625,8 @@ else:
     if {"Active", "Sedentary"} <= set(act.index):
         cards.append(("🏃 Activity", f"Sedentary **{pct(act['Sedentary'])}** vs active **{pct(act['Active'])}**."))
     if cards:
-        cols = st.columns(len(cards))
-        for col, (title, body) in zip(cols, cards):
-            with col:
-                with st.container(border=True):
-                    st.markdown(f"**{title}**")
-                    st.markdown(body)
+        # one bullet per finding; the numbers are recalculated whenever the filters or definition change
+        st.markdown("\n".join(f"- **{title}:** {body}" for title, body in cards))
     else:
         st.info(f"The current selection has only {len(df):,} patients – too few to summarise reliably. "
                 "Widen the filters in the sidebar.")
