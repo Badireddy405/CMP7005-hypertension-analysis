@@ -11,7 +11,7 @@ Exploratory analysis of 5,000 anonymised primary-care patients to understand wha
 | File | Purpose |
 |---|---|
 | `st20368075_CMP7005_PRAC1.ipynb` | Full analysis: research questions, data understanding, preprocessing, EDA, conclusion |
-| `app.py` | Streamlit dashboard: audience & decisions page, population overview, interactive risk-factor explorer, key findings & priority groups – with dynamic explanations under every chart |
+| `app.py` | Streamlit dashboard: population overview, interactive risk-factor explorer, key findings & priority groups – with dynamic summaries under every chart |
 | `hypertension_dataset_5000.csv` | Raw dataset |
 | `hypertension_clean.csv` | Output of the notebook's preprocessing pipeline (used by the app) |
 | `requirements.txt` | Python dependencies |
