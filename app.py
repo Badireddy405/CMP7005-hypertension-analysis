@@ -8,7 +8,7 @@ It is NOT a diagnostic tool and makes no predictions about individual patients.
 Design principles:
   * Headline first: every chart is followed by a short summary that updates with the filters;
     the detailed takeaways and the "How To Read This Chart" guide are folded into an expander.
-  * Readable in light and dark mode: text, grids and backgrounds follow the viewer's theme.
+  * Readable in light and dark mode: chart text and grids use neutral greys that work on white and black.
   * Colour carries meaning and stays consistent: the same entity always has the same colour
     (e.g. men = blue, women = orange, hypertension = red), and ordered categories use a light-to-dark
     ramp of one hue so "darker = higher risk level". Palette checked for colour-blind separation.
@@ -32,16 +32,15 @@ from statsmodels.stats.proportion import proportion_confint
 
 st.set_page_config(page_title="Hypertension Patterns Explorer", page_icon="🩺", layout="wide")
 
-# ------------------------------------------------------------------ light / dark mode
-# Streamlit follows the viewer's light or dark setting; chart text, grids and borders follow it too,
-# so every chart stays readable in both modes. (Data colours stay the same in both modes.)
-DARK = (getattr(st.context.theme, "type", None) or "light") == "dark"
-TEXT = "#E6EAF0" if DARK else "#1F2933"            # chart text
-MUTED = "#A9B4C2" if DARK else "#52606D"           # secondary text, error bars
-GRID = "rgba(255,255,255,0.10)" if DARK else "#EEF1F5"
-AXIS = "rgba(255,255,255,0.25)" if DARK else "#D9DEE5"
-STEM = "rgba(255,255,255,0.22)" if DARK else "#D3D9E1"
-SURFACE = "#0E1117" if DARK else "#FFFFFF"         # gaps between slices / marker rings match the page
+# ------------------------------------------------------------------ neutral chart colours (light AND dark mode)
+# Chart text, grids and borders use neutral greys that are readable on BOTH a white and a black page
+# (text grey #767A80 has ~4.3:1 contrast on each), so charts never depend on detecting the viewer's theme.
+TEXT = "#767A80"                         # chart text: axis labels, values, legends
+MUTED = "#8B95A1"                        # secondary text, error bars
+GRID = "rgba(128,128,128,0.22)"          # faint grid lines
+AXIS = "rgba(128,128,128,0.45)"          # axis lines
+STEM = "rgba(128,128,128,0.35)"          # lollipop stems
+SURFACE = "rgba(128,128,128,0.30)"       # thin borders between slices / around markers
 
 DATA_PATH = "hypertension_clean.csv"
 MIN_RELIABLE_N = 30      # groups smaller than this are flagged as unreliable
@@ -50,7 +49,7 @@ MIN_RELIABLE_N = 30      # groups smaller than this are flagged as unreliable
 # Categorical slots (colour-blind checked). Each entity keeps its colour on every page.
 BLUE, ORANGE, AQUA, YELLOW = "#257DE0", "#F47230", "#00B894", "#F2A600"
 VIOLET, RED, GREY = "#6A4CE2", "#EC4647", "#9C9C9C"
-NEUTRAL = "#7B8794" if DARK else "#C9CED6"   # "no hypertension / below threshold"
+NEUTRAL = "#8B95A1"   # "no hypertension / below threshold" – mid grey, visible on white and black
 SEX_COLOURS = {"Female": ORANGE, "Male": BLUE}
 STATUS_COLOURS = {"Hypertension": RED, "No hypertension": NEUTRAL}
 FAMILY_COLOURS = {"No": AQUA, "Yes": VIOLET}
@@ -177,16 +176,17 @@ def pts(x: float) -> str:
 
 
 def style(fig: go.Figure, height: int = 420, legend: bool = True) -> go.Figure:
-    """One consistent look for every chart: transparent background, faint grid, theme-aware text."""
+    """One consistent look for every chart: transparent background, faint grid, neutral grey text."""
     fig.update_layout(
-        height=height, template="plotly_dark" if DARK else "plotly_white", font=dict(size=13, color=TEXT),
+        height=height, template="plotly_white", font=dict(size=13, color=TEXT),
         paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)",
         margin=dict(l=10, r=10, t=30, b=10), showlegend=legend,
         legend=dict(orientation="h", y=1.08, x=0, title_text=""),
-        hoverlabel=dict(bgcolor=SURFACE, font_size=13, font_color=TEXT),
+        hoverlabel=dict(bgcolor="#2B2F36", font_size=13, font_color="#FFFFFF"),
     )
-    fig.update_xaxes(showgrid=False, linecolor=AXIS)
-    fig.update_yaxes(gridcolor=GRID, zeroline=False)
+    fig.update_xaxes(showgrid=False, linecolor=AXIS, tickcolor=AXIS)
+    fig.update_yaxes(gridcolor=GRID, zeroline=False, linecolor=AXIS)
+    fig.update_coloraxes(colorbar_tickfont_color=TEXT, colorbar_title_font_color=TEXT)
     return fig
 
 
@@ -330,7 +330,7 @@ if page.startswith("1"):
 
     status = pd.Series(STATUS).value_counts().reindex(["Hypertension", "No hypertension"], fill_value=0)
     fig = go.Figure(go.Pie(labels=status.index, values=status.values, hole=0.62, sort=False,
-                           marker=dict(colors=[STATUS_COLOURS[k] for k in status.index], line=dict(color=SURFACE, width=2)),
+                           marker=dict(colors=[STATUS_COLOURS[k] for k in status.index], line=dict(color=SURFACE, width=1)),
                            textinfo="percent", hovertemplate="%{label}: %{value:,} patients (%{percent})<extra></extra>"))
     fig.add_annotation(text=f"<b>{rate:.0f}%</b><br>hypertensive", showarrow=False, font=dict(size=18))
     fig.update_layout(title=dict(text="Hypertension Status", x=0.5, xanchor="center"))
@@ -345,7 +345,7 @@ if page.startswith("1"):
         stage_colours = [NEUTRAL, STAGE_RAMP[1], STAGE_RAMP[2], STAGE_RAMP[3]]
     stages = df[stage_col].value_counts().reindex(stage_order, fill_value=0)
     fig = go.Figure(go.Pie(labels=stages.index, values=stages.values, hole=0.62, sort=False, direction="clockwise",
-                           marker=dict(colors=stage_colours, line=dict(color=SURFACE, width=2)),
+                           marker=dict(colors=stage_colours, line=dict(color=SURFACE, width=1)),
                            textinfo="percent", hovertemplate="%{label}: %{value:,} patients (%{percent})<extra></extra>"))
     fig.add_annotation(text="<b>BP stage</b><br>" + ("US ACC/AHA" if OUTCOME == "HTN" else "UK NICE"),
                        showarrow=False, font=dict(size=15))
@@ -384,7 +384,7 @@ if page.startswith("1"):
                                  y=list(s["ci_high"]) + list(s["ci_low"])[::-1], fill="toself",
                                  fillcolor=colour, opacity=0.12, line=dict(width=0), hoverinfo="skip", showlegend=False))
         fig.add_trace(go.Scatter(x=s["Age_Band"], y=s["Prevalence (%)"], name=sex, mode="lines+markers+text",
-                                 line=dict(color=colour, width=3), marker=dict(size=10, line=dict(color=SURFACE, width=2)),
+                                 line=dict(color=colour, width=3), marker=dict(size=10, line=dict(color=SURFACE, width=1)),
                                  text=s["Prevalence (%)"].round(0).astype(int).astype(str) + "%",
                                  textposition="top center", textfont=dict(color=TEXT),
                                  customdata=s["Patients"],
@@ -460,7 +460,7 @@ if page.startswith("1"):
                              line=dict(color=STEM, width=3), hoverinfo="skip", showlegend=False))
     fig.add_trace(go.Scatter(x=profile["% of patients"], y=profile["Characteristic"], mode="markers+text",
                              marker=dict(size=20, color=profile["Prevalence among them (%)"], colorscale="Reds",
-                                         cmin=0, cmax=70, line=dict(color=SURFACE, width=2),
+                                         cmin=0, cmax=70, line=dict(color=SURFACE, width=1),
                                          colorbar=dict(title="HTN among<br>them (%)", thickness=12)),
                              text=profile["% of patients"].round(0).astype(int).astype(str) + "%",
                              textposition="middle right", textfont=dict(color=TEXT), showlegend=False,
