@@ -118,7 +118,6 @@ st.markdown("""
   .section-sub {opacity: .75; margin-bottom: .4rem;}
   .summary {background: rgba(37,125,224,.12); border-left: 5px solid #257DE0; border-radius: 10px;
             padding: .75rem 1rem; margin: .2rem 0 .5rem 0; font-size: 1.02rem; color: inherit;}
-  .intro {font-size: 1.05rem; margin: .2rem 0 .4rem 0;}
   .step {background: rgba(128,128,128,.08); border: 1px solid rgba(128,128,128,.18); border-radius: 12px;
          padding: .9rem 1rem; min-height: 9.5rem; line-height: 1.55;}
   .summary .sel {font-size: .8rem; opacity: .7; margin-top: .3rem;}
@@ -296,14 +295,14 @@ def kpi_row():
 
 # ================================================================== PAGE 1 – OVERVIEW
 if page.startswith("1"):
-    hero("Hypertension at a Glance",
-         "How many patients have hypertension, who carries most of it, and which risk factors are common. "
-         "Use it to decide who to invite for BP checks first.",
-         "👩‍⚕️ For GPs and Practice Nurses")
+    # ---------- Banner: title, then the dark-blue description box underneath it
+    st.markdown(
+        '<div class="hero"><h1>Hypertension at a Glance</h1>'
+        '<span class="who" style="margin: .4rem 0 0 0; border-radius: 12px; padding: .35rem .8rem;">'
+        "👩‍⚕️ This dashboard lets GPs and practice nurses look at how hypertension shows up across "
+        "the clinic's patients, using anonymised patient data.</span></div>",
+        unsafe_allow_html=True)
 
-    # ---------- What the dashboard is, then how to navigate it, then the KPIs
-    st.markdown('<div class="intro">👩‍⚕️ This dashboard lets GPs and practice nurses look at how hypertension shows up '
-                "across the clinic's patients, using anonymised patient data.</div>", unsafe_allow_html=True)
     section("🧭 How to Navigate Through the Dashboard in Three Steps")
     steps = [
         ("1. Choose the definition", "in the sidebar: the dataset's US label (≥130/80) or the UK NICE threshold (≥140/90)."),
