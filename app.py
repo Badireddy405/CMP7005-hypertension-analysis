@@ -765,7 +765,8 @@ elif page.startswith("2"):
                       hover_data={"Patients": True}, labels={"Age_Band": "Age Group", "Smoking_Status": "Smoking"})
         fig.update_traces(line_width=3, marker_size=9)
         fig.update_yaxes(range=[0, 100], title="Patients With Hypertension (%)")
-        c2.plotly_chart(style(fig, 390), width="stretch", theme=None)
+        c2.plotly_chart(style(fig, 390).update_layout(legend=dict(orientation="h", y=-0.3, x=0.5, xanchor="center"),
+                                                      margin=dict(t=40, b=10)), width="stretch", theme=None)
 
         weights = df["Age_Band"].value_counts(normalize=True)
         wide = t2.pivot(index="Age_Band", columns="Smoking_Status", values="Prevalence (%)")
